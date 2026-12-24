@@ -72,12 +72,22 @@ def lane(config: Config) -> list[Path]:
     A dotfile is not a track (the normalizer keeps its state in the lane, and Finder its `.DS_Store`).
     """
     found: list[Path] = []
+    seen: set[str] = set()
     for folder in config.lanes():
         if not folder.is_dir():
             continue
-        found += [path for path in sorted(folder.iterdir())
-                  if path.is_file() and not path.name.startswith(".")
-                  and path.suffix.lower().lstrip(".") in AUDIO_EXTENSIONS]
+        for path in sorted(folder.rglob("*")):
+            if not path.is_file() or path.name.startswith("."):
+                continue
+            if any(part.startswith(".") for part in path.relative_to(folder).parts):
+                continue
+            if path.suffix.lower().lstrip(".") not in AUDIO_EXTENSIONS:
+                continue
+            key = path_key(path)
+            if key in seen:
+                continue
+            seen.add(key)
+            found.append(path)
     return found
 
 
@@ -112,26 +122,32 @@ class Tags:
 # The frames this tool reads, ID3 first and the MP4 atoms second: an AIFF in this library carries ID3, an
 # `.m4a` carries atoms, and `LABEL` is a freeform atom because MP4 has no standard one.
 _FRAMES = {
-    "title": ["TIT2", "\xa9nam"],
-    "artist": ["TPE1", "\xa9ART"],
-    "album": ["TALB", "\xa9alb"],
-    "year": ["TDRC", "\xa9day"],
-    "label": ["TPUB", "----:com.apple.iTunes:LABEL"],
-    "genre": ["TCON", "\xa9gen"],
+    "title": ["TIT2", "\xa9nam", "title"],
+    "artist": ["TPE1", "\xa9ART", "artist"],
+    "album": ["TALB", "\xa9alb", "album"],
+    "year": ["TDRC", "\xa9day", "date", "year"],
+    "label": ["TPUB", "----:com.apple.iTunes:LABEL", "label", "organization", "publisher"],
+    "genre": ["TCON", "\xa9gen", "genre"],
 }
 
 
 def _first(tags, keys: list[str]) -> str:
     for key in keys:
-        if key in tags:
+        try:
+            if key not in tags:
+                continue
             value = tags[key]
-            text = getattr(value, "text", None)
-            if text:
-                return str(text[0])
-            if isinstance(value, list) and value:
-                return str(value[0])
-            if isinstance(value, str):
-                return value
+        except (ValueError, KeyError, TypeError):
+            # Vorbis comments reject keys that are not valid comment names with ValueError;
+            # a missing key is not an error, and a key another container cannot hold is not either.
+            continue
+        text = getattr(value, "text", None)
+        if text:
+            return str(text[0])
+        if isinstance(value, list) and value:
+            return str(value[0])
+        if isinstance(value, str):
+            return value
     return ""
 
 
