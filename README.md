@@ -78,6 +78,9 @@ uv run pytest          # 39 tests; the two that need a real collection skip with
 uv run traktor-nml     # against the live collection, read-only
 ```
 
+Coding agents: see [AGENTS.md](AGENTS.md). The MCP surface over this library lives in
+[traktor-mcp](https://github.com/alchimestre/traktor-mcp).
+
 ## Publishing
 
 1. Configure a PyPI Trusted Publisher for this GitHub repository, workflow `publish.yml`, environment `pypi`.
