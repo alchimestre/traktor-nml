@@ -62,6 +62,20 @@ def test_a_path_splits_into_the_dir_and_the_file_traktor_writes():
     )
 
 
+def test_a_windows_volume_is_part_of_the_location_and_not_repeated_in_the_key():
+    """Traktor on Windows keeps the drive in VOLUME and roots DIR at the volume, so `location()` has to put
+    the drive back and `key_of()` has to leave it out of the tail — the playlist key Traktor stores is
+    `X:/:_Music/:files/:Track [...].mp3`, not `X://:_...` or `X:X:/...`."""
+    entry = ET.fromstring(
+        '<ENTRY><LOCATION DIR="/:_Music/:files/:" FILE="Track [a1b2c3].mp3" '
+        'VOLUME="X:" VOLUMEID="00000000"></LOCATION></ENTRY>')
+    where = entry.find("LOCATION")
+    located = nml.location(entry)
+    assert located == Path("X:/_Music/files/Track [a1b2c3].mp3")
+    assert nml.split(located, where.get("VOLUME")) == (where.get("DIR"), where.get("FILE"))
+    assert nml.key_of(located, "X:") == "X:/:_Music/:files/:Track [a1b2c3].mp3"
+
+
 def test_the_volume_comes_off_the_entries():
     entries = ET.fromstring(
         '<C><ENTRY><LOCATION DIR="/:" FILE="a.mp3" VOLUME="Macintosh HD"></LOCATION></ENTRY>'
@@ -109,6 +123,6 @@ def test_every_location_in_the_real_collection_encodes_back_to_itself():
         where = entry.find("LOCATION")
         if where is None:
             continue
-        assert nml.split(nml.location(entry)) == (where.get("DIR"), where.get("FILE"))
+        assert nml.split(nml.location(entry), where.get("VOLUME")) == (where.get("DIR"), where.get("FILE"))
         seen += 1
     assert seen > 1000

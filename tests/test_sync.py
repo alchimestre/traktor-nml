@@ -588,6 +588,37 @@ def test_an_m4a_keeps_its_atoms_when_it_is_read(tmp_path):
     assert files.tags_of(path).genre == "Techno"
 
 
+def test_a_lane_is_scanned_through_subfolders_and_each_file_counted_once(tmp_path):
+    """A library laid out as one root with playlist folders under it has no audio at the top level; and two
+    lanes pointing at the same folder must not list every file twice."""
+    deep = tmp_path / "lossless" / "Subfolder"
+    deep.mkdir(parents=True)
+    aiff(deep / "Track.aiff")
+    aiff(tmp_path / "lossless" / "top.aiff")
+    (deep / ".DS_Store").write_text("not audio", encoding="utf-8")
+    config = replace(config_module.DEFAULTS, lossless=tmp_path / "lossless", lossy=tmp_path / "lossless")
+    assert files.lane(config) == [deep / "Track.aiff", tmp_path / "lossless" / "top.aiff"]
+
+
+def test_a_key_a_vorbis_container_rejects_does_not_make_the_file_unreadable():
+    """`©nam` and the MP4 freeform atom are not valid Vorbis comment names, and mutagen raises ValueError when
+    they are looked up in a FLAC/Opus tag block — which used to fail `readable()` for every such file."""
+    class Vorbis(dict):
+        def __contains__(self, key):
+            if any(not (0x20 <= ord(ch) <= 0x7D) or ch == "=" for ch in key):
+                raise ValueError(key)
+            return dict.__contains__(self, key.lower())
+
+        def __getitem__(self, key):
+            return dict.__getitem__(self, key.lower())
+
+    tags = Vorbis(title=["Track"], artist=["Artist"], genre=["Drum & Bass"])
+    assert files._first(tags, files._FRAMES["title"]) == "Track"
+    assert files._first(tags, files._FRAMES["genre"]) == "Drum & Bass"
+    assert files._first(tags, files._FRAMES["label"]) == ""
+    assert files._first(tags, files._FRAMES["album"]) == ""
+
+
 def test_a_name_is_folded_the_way_the_pipeline_folds_it():
     """Ported from the pipeline so that a name folded here and a name folded there cannot disagree."""
     assert files.fold("Ø [Phase]") == files.fold("ø [phase]")
