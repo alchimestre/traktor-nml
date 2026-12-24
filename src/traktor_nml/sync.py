@@ -300,7 +300,6 @@ def repoint_entry(entry: ET.Element, path: Path, written: Tags, when: tuple[str,
     now points at — which is the mistake that was caught in rekordbox when a repointed row kept the old file's
     metadata.
     """
-    directory, name = nml.split(path)
     entry.set("MODIFIED_DATE", when[0])
     entry.set("MODIFIED_TIME", when[1])
     entry.attrib.pop("AUDIO_ID", None)
@@ -308,6 +307,7 @@ def repoint_entry(entry: ET.Element, path: Path, written: Tags, when: tuple[str,
         if value:
             entry.set(name_of, value)
     if (where := entry.find("LOCATION")) is not None:
+        directory, name = nml.split(path, where.get("VOLUME") or "")
         where.set("DIR", directory)
         where.set("FILE", name)
     for name_of in ("TEMPO", "LOUDNESS", "MUSICAL_KEY"):
@@ -329,7 +329,7 @@ def added_entry(path: Path, volume: str, when: tuple[str, str]) -> ET.Element:
     """A new entry for a file the collection has never seen, in the shape Traktor writes for an importer's
     work: the names and the numbers the file carries, and nothing the analyzer would have to measure."""
     written = tags_of(path)
-    directory, name = nml.split(path)
+    directory, name = nml.split(path, volume)
     entry = ET.Element("ENTRY", {"MODIFIED_DATE": when[0], "MODIFIED_TIME": when[1]})
     entry.set("TITLE", written.title or path.stem)
     if written.artist:

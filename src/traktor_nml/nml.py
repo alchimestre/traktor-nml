@@ -64,24 +64,46 @@ def decode(text: str) -> str:
     return "".join(out)
 
 
-def split(path: Path) -> tuple[str, str]:
-    """A path as Traktor splits it: the DIR, escaped and ending with the separator, and the FILE."""
-    encoded = encode(path)
+def split(path: Path, volume: str = "") -> tuple[str, str]:
+    """A path as Traktor splits it: the DIR, escaped and ending with the separator, and the FILE.
+
+    On Windows the drive belongs to VOLUME, not DIR: Traktor writes `DIR="/:_Music/:files/:"`
+    with `VOLUME="X:"`, so a drive-letter prefix is stripped when the volume is a drive letter.
+    """
+    text = str(path)
+    if len(volume) >= 2 and volume[1] == ":" and len(text) >= 2 and text[1] == ":":
+        text = text[2:]
+    encoded = encode(text.replace("\\", "/"))
     cut = encoded.rfind("/:")
     return (encoded[:cut + 2], encoded[cut + 2:]) if cut >= 0 else ("", encoded)
 
 
 def location(entry: ET.Element) -> Path:
-    """The file an entry describes."""
+    """The file an entry describes.
+
+    Traktor on Windows keeps the drive in VOLUME and roots DIR at the volume
+    (`DIR="/:_Music/:files/:" VOLUME="X:"`), so the volume has to go back in front of a rooted path.
+    """
     where = entry.find("LOCATION")
     if where is None:
         return Path()
-    return Path(decode(f"{where.get('DIR') or ''}{where.get('FILE') or ''}"))
+    raw = decode(f"{where.get('DIR') or ''}{where.get('FILE') or ''}")
+    volume = where.get("VOLUME") or ""
+    if len(volume) >= 2 and volume[1] == ":" and raw.startswith("/"):
+        return Path(f"{volume}{raw}")
+    return Path(raw)
 
 
 def key_of(path: Path, volume: str) -> str:
-    """The string a playlist entry references a track by: the volume, then the escaped path."""
-    return f"{volume}{encode(path)}"
+    """The string a playlist entry references a track by: the volume, then the escaped path.
+
+    A drive-letter volume is the start of the path it was joined to, so it is not repeated in the tail.
+    """
+    text = str(path)
+    if len(volume) >= 2 and volume[1] == ":" and len(text) >= 2 and text[1] == ":" \
+            and text[:2].upper() == volume.upper():
+        return f"{volume}{encode(text[2:].replace(chr(92), '/'))}"
+    return f"{volume}{encode(text)}"
 
 
 # --- writing an entry the way Traktor writes one ----------------------------------------------------------
